@@ -6,7 +6,7 @@ import csv
 import shutil
 import numpy as np
 from datetime import datetime
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional, Tuple
 
 # Ensure root ai-service is in python path
 AI_SERVICE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -15,8 +15,16 @@ if AI_SERVICE_DIR not in sys.path:
 
 from models.model_manager import model_manager
 from services.image_analyzer import analyze_image_authenticity
-from benchmark.scripts.dataset_generator import populate_all_datasets
-from benchmark.metrics.metric_calculator import MetricCalculator
+try:
+    from benchmark.scripts.dataset_generator import populate_all_datasets
+    from benchmark.metrics.metric_calculator import MetricCalculator
+except (ImportError, ModuleNotFoundError):
+    try:
+        from .scripts.dataset_generator import populate_all_datasets
+        from .metrics.metric_calculator import MetricCalculator
+    except (ImportError, ModuleNotFoundError):
+        from scripts.dataset_generator import populate_all_datasets
+        from metrics.metric_calculator import MetricCalculator
 
 BENCHMARK_DIR = os.path.dirname(os.path.abspath(__file__))
 DATASETS_DIR = os.path.join(BENCHMARK_DIR, "datasets")
@@ -37,14 +45,24 @@ class BenchmarkEvaluator:
     def __init__(self):
         populate_all_datasets(3)
 
-    def run_benchmark(self, model_keys: List[str] = None, categories: List[str] = None) -> Dict[str, Any]:
+    def run_benchmark(self, model_keys: List[str] = None, categories: List[str] = None, limit: Optional[int] = None) -> Dict[str, Any]:
         """
         Runs automated benchmark evaluation.
         - model_keys: Optional list of model IDs (defaults to all in model_manager)
         - categories: Optional category filters (defaults to all)
+        - limit: Optional max image sample limit per model
         """
         if not model_keys:
             model_keys = list(model_manager.registry.keys())
+
+        # Validate that all requested model keys exist
+        available_keys = list(model_manager.registry.keys())
+        for k in model_keys:
+            if k not in model_manager.registry:
+                raise ValueError(
+                    f"Model key '{k}' is not registered in model_manager. "
+                    f"Available models: {available_keys}"
+                )
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         print(f"\n=======================================================")
@@ -57,12 +75,19 @@ class BenchmarkEvaluator:
 
         for key in model_keys:
             print(f"[Benchmark Laboratory] Evaluating Model: '{key}'...")
-            result = self._evaluate_single_model(key, categories)
+            result = self._evaluate_single_model(key, categories, limit=limit)
             model_results[key] = result
 
-            # Rank model by composite score: 0.6 * F1 + 0.4 * ROC-AUC
-            metrics = result["metrics"]
-            composite = (0.6 * metrics["f1_score"]) + (0.4 * (metrics["roc_auc"] * 100.0))
+            # Rank model by composite score: 0.6 * F1 + 0.4 * ROC-AUC (both on 0-100% scale)
+            metrics = result.get("metrics", {})
+            f1_pct = metrics.get("f1_score", 0.0)
+            if f1_pct <= 1.0 and f1_pct > 0.0:
+                f1_pct = f1_pct * 100.0
+
+            roc_auc_val = metrics.get("roc_auc", 0.5)
+            roc_auc_pct = (roc_auc_val * 100.0) if roc_auc_val <= 1.0 else roc_auc_val
+
+            composite = (0.6 * f1_pct) + (0.4 * roc_auc_pct)
             result["composite_score"] = round(composite, 2)
 
             if composite > best_composite_score:
@@ -74,7 +99,7 @@ class BenchmarkEvaluator:
             "models_evaluated": len(model_keys),
             "best_model": {
                 "key": best_model_key,
-                "name": model_results[best_model_key]["model_name"],
+                "name": model_results[best_model_key]["model_name"] if best_model_key else "None",
                 "composite_score": best_composite_score
             },
             "model_results": model_results
@@ -115,41 +140,51 @@ class BenchmarkEvaluator:
 
         return summary
 
-    def _evaluate_single_model(self, model_key: str, categories: List[str] = None) -> Dict[str, Any]:
+    def _evaluate_single_model(self, model_key: str, categories: List[str] = None, limit: Optional[int] = None) -> Dict[str, Any]:
         """Runs dataset evaluation pipeline for a single model."""
         os.environ["PRIMARY_IMAGE_MODEL"] = model_key
 
         model_ref = model_manager.registry.get(model_key)
+        if not model_ref:
+            raise ValueError(f"Model '{model_key}' not found in model registry.")
+
         t_load_0 = time.time()
-        if model_ref and not model_ref.is_loaded:
+        if not model_ref.is_loaded:
             model_ref.load()
         load_time_ms = (time.time() - t_load_0) * 1000.0
 
-        predictions = []
+        image_items = []
 
         # Scan Human categories (Ground Truth = 0)
         human_base = os.path.join(DATASETS_DIR, "human")
         if os.path.exists(human_base):
-            for cat_name in os.listdir(human_base):
+            for cat_name in sorted(os.listdir(human_base)):
                 if categories and cat_name not in categories:
                     continue
                 cat_path = os.path.join(human_base, cat_name)
                 if os.path.isdir(cat_path):
-                    for fname in os.listdir(cat_path):
+                    for fname in sorted(os.listdir(cat_path)):
                         if fname.lower().endswith(('.jpg', '.jpeg', '.png', '.webp')):
-                            predictions.append(self._process_image_item(os.path.join(cat_path, fname), fname, cat_name, 0))
+                            image_items.append((os.path.join(cat_path, fname), fname, cat_name, 0))
 
         # Scan AI categories (Ground Truth = 1)
         ai_base = os.path.join(DATASETS_DIR, "ai")
         if os.path.exists(ai_base):
-            for cat_name in os.listdir(ai_base):
+            for cat_name in sorted(os.listdir(ai_base)):
                 if categories and cat_name not in categories:
                     continue
                 cat_path = os.path.join(ai_base, cat_name)
                 if os.path.isdir(cat_path):
-                    for fname in os.listdir(cat_path):
+                    for fname in sorted(os.listdir(cat_path)):
                         if fname.lower().endswith(('.jpg', '.jpeg', '.png', '.webp')):
-                            predictions.append(self._process_image_item(os.path.join(cat_path, fname), fname, cat_name, 1))
+                            image_items.append((os.path.join(cat_path, fname), fname, cat_name, 1))
+
+        if limit and limit > 0:
+            image_items = image_items[:limit]
+
+        predictions = []
+        for filepath, fname, cat_name, gt in image_items:
+            predictions.append(self._process_image_item(filepath, fname, cat_name, gt))
 
         # Compute complete statistical metrics
         res = MetricCalculator.compute_all_metrics(predictions, load_time_ms=load_time_ms)

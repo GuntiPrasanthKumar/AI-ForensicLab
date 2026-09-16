@@ -1,0 +1,38 @@
+services:
+  # 1. Node.js Express Gateway & Auth Server
+  - type: web
+    name: ai-forensiclab-server
+    env: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node index.js
+    plan: free
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASS
+        sync: false
+      - key: FRONTEND_URL
+        value: https://ai-forensic-lab.vercel.app
+      - key: AI_SERVICE_URL
+        value: https://ai-forensiclab-ai.onrender.com
+
+  # 2. FastAPI Python AI Microservice
+  - type: web
+    name: ai-forensiclab-ai
+    env: python
+    rootDir: ai-service
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    plan: free
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.10.0
+      - key: GEMINI_API_KEY
+        sync: false

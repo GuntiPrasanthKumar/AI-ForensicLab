@@ -30,18 +30,10 @@ def analyze_video_authenticity(video_bytes: bytes) -> Dict[str, Any]:
         face_count = 0
         face_ratios = []
 
-        local_cascade_path = os.path.join(os.path.dirname(__file__), "haarcascade_frontalface_default.xml")
-        if not os.path.exists(local_cascade_path):
-            try:
-                import urllib.request
-                cascade_url = "https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_frontalface_default.xml"
-                urllib.request.urlretrieve(cascade_url, local_cascade_path)
-            except Exception as e:
-                print(f"[Video Analysis] Cascade download failed: {e}")
-
-        face_cascade = cv2.CascadeClassifier(local_cascade_path)
-        if face_cascade.empty():
-            face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
+        cascade_path = cv2.data.haarcascades + 'haarcascade_frontalface_default.xml'
+        if not os.path.exists(cascade_path):
+            cascade_path = os.path.join(os.path.dirname(__file__), "haarcascade_frontalface_default.xml")
+        face_cascade = cv2.CascadeClassifier(cascade_path)
 
         for i in range(frames_to_process):
             if total_frames > 0:

@@ -1,0 +1,10 @@
+{
+  "include": [
+    "ai-service",
+    "benchmark"
+  ],
+  "extraPaths": [
+    "ai-service",
+    "."
+  ]
+}
