@@ -4,6 +4,21 @@ import axios from "axios";
 // Ensure axios sends cookies with every request
 axios.defaults.withCredentials = true;
 
+// Interceptor to attach Authorization header if token is stored in localStorage
+axios.interceptors.request.use(
+  (config) => {
+    try {
+      const token = localStorage.getItem("auth_token");
+      if (token) {
+        config.headers = config.headers || {};
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+    } catch (_) {}
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
 export const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
@@ -12,7 +27,7 @@ export const AuthProvider = ({ children }) => {
 
   const fetchUser = async () => {
     try {
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/auth/me`, { timeout: 6000 });
+      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/auth/me`, { timeout: 8000 });
       setUser(res.data);
     } catch (err) {
       setUser(null);
@@ -25,7 +40,10 @@ export const AuthProvider = ({ children }) => {
     fetchUser();
   }, []);
 
-  const login = (userData) => {
+  const login = (userData, token = null) => {
+    if (token) {
+      try { localStorage.setItem("auth_token", token); } catch (_) {}
+    }
     setUser(userData);
   };
 
@@ -35,6 +53,7 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       console.error("Logout error", err);
     } finally {
+      try { localStorage.removeItem("auth_token"); } catch (_) {}
       setUser(null);
     }
   };

@@ -73,11 +73,14 @@ const VerifyEmailOtp = () => {
     setMessage("");
 
     try {
-      await axios.post(
+      const res = await axios.post(
         `${API_BASE}/auth/verify-otp`,
         { email, otp: code },
         { withCredentials: true }
       );
+      if (res.data?.token) {
+        try { localStorage.setItem("auth_token", res.data.token); } catch (_) {}
+      }
       await fetchUser();
       navigate("/app");
     } catch (err) {

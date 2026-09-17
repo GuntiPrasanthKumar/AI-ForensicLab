@@ -41,7 +41,7 @@ const otpLimiter = rateLimit({
 /**
  * Express middleware to sanitize incoming request parameters and prevent NoSQL injection attacks.
  */
-const sanitizeNoSQL = mongoSanitize();
+const sanitizeNoSQL = mongoSanitize({ replaceWith: '_' });
 
 module.exports = {
   apiLimiter,

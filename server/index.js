@@ -1,5 +1,4 @@
 const express = require("express");
-const mongoose = require("mongoose");
 const cors = require("cors");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
@@ -82,10 +81,8 @@ app.use(sanitizeNoSQL);
 // 6. Apply rate limiter to all API routes
 app.use("/api", apiLimiter);
 
-mongoose
-  .connect(process.env.MONGO_URI)
-  .then(() => console.log("MongoDB Connected"))
-  .catch((err) => console.log(err));
+const connectDB = require("./config/db");
+connectDB();
 
 app.use("/api/auth", require("./routes/auth"));
 app.use("/api", require("./routes/detect"));

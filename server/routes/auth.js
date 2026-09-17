@@ -37,6 +37,7 @@ const sendTokenCookie = (res, user) => {
     sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
     maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
   });
+  return token;
 };
 
 // Safe audit logging helper — never crashes authentication flow if audit log fails
@@ -177,9 +178,10 @@ router.post("/verify-otp", otpLimiter, async (req, res) => {
 
     if (user.isVerified) {
       console.log("[AUTH] Already verified:", cleanEmail);
-      sendTokenCookie(res, user);
+      const token = sendTokenCookie(res, user);
       return res.json({
         message: "Email already verified.",
+        token,
         user: { id: user.id, name: user.name, email: user.email, role: user.role },
       });
     }
@@ -195,9 +197,10 @@ router.post("/verify-otp", otpLimiter, async (req, res) => {
 
     console.log("[AUTH] Email verified successfully:", cleanEmail);
     await safeAuditLog({ userId: user.id, action: "EMAIL_VERIFIED", ipAddress: req.ip });
-    sendTokenCookie(res, user);
+    const token = sendTokenCookie(res, user);
     res.json({
       message: "Email verified successfully.",
+      token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role },
     });
   } catch (err) {
@@ -319,8 +322,8 @@ router.post("/login", authLimiter, async (req, res) => {
 
     console.log("[AUTH] Login successful:", cleanEmail);
     await safeAuditLog({ userId: user.id, action: 'LOGIN_SUCCESS', ipAddress: req.ip });
-    sendTokenCookie(res, user);
-    res.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+    const token = sendTokenCookie(res, user);
+    res.json({ token, user: { id: user.id, name: user.name, email: user.email, role: user.role } });
   } catch (err) {
     console.error("[AUTH] LOGIN ERROR Stack:", err.stack || err);
     res.status(500).json({ message: "Server error: Unable to log in" });

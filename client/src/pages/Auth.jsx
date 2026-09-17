@@ -36,7 +36,9 @@ const Auth = () => {
     setSuccessMsg("");
     setLoading(true);
 
-    if (!turnstileToken && import.meta.env.PROD) {
+    // In production, require CAPTCHA. In dev, it's optional.
+    const tokenToSend = turnstileToken || "";
+    if (!tokenToSend && import.meta.env.PROD) {
       setError("Please complete the CAPTCHA");
       setLoading(false);
       return;
@@ -45,8 +47,8 @@ const Auth = () => {
     try {
       const endpoint = isLogin ? "/login" : "/register";
       const payload = isLogin 
-        ? { email: formData.email, password: formData.password, turnstileToken } 
-        : { ...formData, turnstileToken };
+        ? { email: formData.email, password: formData.password, turnstileToken: tokenToSend } 
+        : { ...formData, turnstileToken: tokenToSend };
         
       const res = await axios.post(`${API_BASE}${endpoint}`, payload, {
         withCredentials: true,
@@ -57,6 +59,9 @@ const Auth = () => {
           navigate("/verify-email-otp", { state: { email: res.data.email || formData.email } });
           return;
         }
+      }
+      if (res.data?.token) {
+        try { localStorage.setItem("auth_token", res.data.token); } catch (_) {}
       }
       await fetchUser();
       navigate("/app");
@@ -171,10 +176,10 @@ const Auth = () => {
 
           <button
             type="submit"
-            disabled={loading || !turnstileToken}
+            disabled={loading}
             className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm sm:text-base rounded-xl transition-all shadow-[0_0_20px_rgba(37,99,235,0.3)] disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {loading ? "Processing..." : !turnstileToken ? "Waiting for CAPTCHA..." : isLogin ? "Sign In" : "Create Account"}
+            {loading ? "Processing..." : isLogin ? "Sign In" : "Create Account"}
           </button>
 
           <p className="text-center text-xs sm:text-sm text-gray-400">

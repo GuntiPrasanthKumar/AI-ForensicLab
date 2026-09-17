@@ -22,8 +22,12 @@ class HuggingFaceViTDetector(BaseForensicModel):
             print(f"[HuggingFaceViTDetector] Loading model weights: {self.model_id}...")
             from transformers import AutoImageProcessor, AutoModelForImageClassification
 
-            self.processor = AutoImageProcessor.from_pretrained(self.model_id)
-            self.model = AutoModelForImageClassification.from_pretrained(self.model_id)
+            import os
+            hf_token = os.getenv("HUGGINGFACE_API_KEY") or os.getenv("HF_TOKEN")
+            token_kwargs = {"token": hf_token} if hf_token and len(hf_token) > 5 else {}
+
+            self.processor = AutoImageProcessor.from_pretrained(self.model_id, **token_kwargs)
+            self.model = AutoModelForImageClassification.from_pretrained(self.model_id, **token_kwargs)
             self.model.eval()
             self.is_loaded = True
             print(f"[HuggingFaceViTDetector] Successfully loaded {self.name} ({self.model_id})")

@@ -8,3 +8,4 @@ scipy
 nltk
 opencv-python-headless
 mediapipe
+Pillow

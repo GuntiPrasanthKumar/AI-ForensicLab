@@ -9,24 +9,35 @@ import urllib.error
 from typing import Dict, Any, Optional, Tuple, List
 from dotenv import load_dotenv
 
-# Load environment variables
 env_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), '.env')
 load_dotenv(dotenv_path=env_path)
 
-import google.generativeai as genai
+try:
+    import google.generativeai as genai
+    _HAS_GENAI = True
+except ImportError:
+    _HAS_GENAI = False
 
 class AIProviderManager:
     """
     Production-grade Multi-Provider AI Resilience Engine.
-    Handles automatic provider failover: Gemini -> OpenAI -> Perplexity -> Local Fallback.
+    Handles automatic provider failover: Gemini -> OpenAI -> Hugging Face -> Perplexity -> Local Engine.
     Implements Exponential Backoff, Jitter, Timeout Protection, and Rate-Limit Handling.
     """
     def __init__(self):
-        self.gemini_api_key = os.getenv("GEMINI_API_KEY")
-        self.openai_api_key = os.getenv("OPENAI_API_KEY")
-        self.perplexity_api_key = os.getenv("PERPLEXITY_API_KEY")
+        self.reload_keys()
 
-        if self.gemini_api_key and "YOUR_GEMINI" not in self.gemini_api_key and len(self.gemini_api_key) > 10:
+    def reload_keys(self):
+        """Reloads keys from environment and .env file dynamically."""
+        if os.path.exists(env_path):
+            load_dotenv(dotenv_path=env_path, override=True)
+
+        self.gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        self.openai_api_key = os.getenv("OPENAI_API_KEY", "").strip()
+        self.huggingface_api_key = (os.getenv("HUGGINGFACE_API_KEY") or os.getenv("HF_TOKEN") or "").strip()
+        self.perplexity_api_key = os.getenv("PERPLEXITY_API_KEY", "").strip()
+
+        if _HAS_GENAI and self.gemini_api_key and "YOUR_GEMINI" not in self.gemini_api_key and len(self.gemini_api_key) > 10:
             try:
                 genai.configure(api_key=self.gemini_api_key)
             except Exception as e:
@@ -51,17 +62,18 @@ class AIProviderManager:
                 err_str = str(err)
                 print(f"[ProviderManager] [{provider_name}] Attempt {attempt + 1}/{max_retries + 1} failed: {err_str}")
 
-                # Check if retryable
+                # Check if permanently unauthorized/invalid or leaked
+                if "403" in err_str or "leaked" in err_str.lower() or "invalid" in err_str.lower() or "unauthorized" in err_str.lower():
+                    return None, err_str
+
                 is_rate_limit = "429" in err_str or "quota" in err_str.lower() or "resourceexhausted" in err_str.lower()
                 is_timeout = "timeout" in err_str.lower() or "deadline" in err_str.lower()
                 is_server_err = any(code in err_str for code in ["500", "502", "503", "504"])
 
                 if not (is_rate_limit or is_timeout or is_server_err):
-                    # Non-retryable error (e.g. 400 bad request, 401 invalid key)
                     return None, err_str
 
                 if attempt < max_retries:
-                    # Exponential backoff + random jitter
                     delay = (base_delay * (2 ** attempt)) + random.uniform(0.1, 0.8)
                     print(f"[ProviderManager] Retrying [{provider_name}] in {round(delay, 2)}s...")
                     time.sleep(delay)
@@ -73,10 +85,18 @@ class AIProviderManager:
     # ─── PROVIDER 1: GEMINI ──────────────────────────────────────────────────
     def _call_gemini(self, prompt: str, image_bytes: Optional[bytes] = None) -> str:
         """Call Gemini API using gemini-1.5-flash / gemini-2.0-flash / gemini-1.5-pro."""
+        self.reload_keys()
         if not self.gemini_api_key or "YOUR_GEMINI" in self.gemini_api_key or len(self.gemini_api_key) < 10:
             raise ValueError("Gemini API key missing or invalid")
 
-        model_names = ["gemini-1.5-flash", "gemini-2.0-flash", "gemini-1.5-pro", "gemini-pro"]
+        model_names = [
+            "gemini-1.5-flash",
+            "gemini-1.5-flash-latest",
+            "gemini-2.0-flash",
+            "gemini-2.5-flash",
+            "gemini-1.5-pro",
+            "gemini-pro"
+        ]
         
         last_error = None
         for model_name in model_names:
@@ -96,14 +116,17 @@ class AIProviderManager:
                     return response.text.strip()
             except Exception as e:
                 last_error = e
-                print(f"[Gemini] Model {model_name} failed: {e}")
+                # Don't try next model if key was disabled / reported as leaked
+                if "leaked" in str(e).lower() or "permissiondenied" in str(e).lower():
+                    raise e
                 continue
         
         raise last_error or RuntimeError("All Gemini models failed")
 
-    # ─── PROVIDER 2: OPENAI ──────────────────────────────────────────────────
+    # ─── PROVIDER 2: OPENAI (ChatGPT) ────────────────────────────────────────
     def _call_openai(self, prompt: str, image_bytes: Optional[bytes] = None) -> str:
-        """Call OpenAI API using gpt-4o-mini or gpt-3.5-turbo via HTTP."""
+        """Call OpenAI API using gpt-4o-mini or gpt-4o via HTTP."""
+        self.reload_keys()
         if not self.openai_api_key or len(self.openai_api_key) < 10:
             raise ValueError("OpenAI API key missing")
 
@@ -113,6 +136,7 @@ class AIProviderManager:
             "Content-Type": "application/json"
         }
 
+        model_name = "gpt-4o-mini"
         if image_bytes:
             b64_img = base64.b64encode(image_bytes).decode('utf-8')
             messages = [
@@ -127,26 +151,66 @@ class AIProviderManager:
                     ]
                 }
             ]
-            model_name = "gpt-4o-mini"
         else:
             messages = [{"role": "user", "content": prompt}]
-            model_name = "gpt-4o-mini"
 
         payload = {
             "model": model_name,
             "messages": messages,
             "temperature": 0.2,
-            "max_tokens": 500
+            "max_tokens": 600
         }
 
         req = urllib.request.Request(url, data=json.dumps(payload).encode('utf-8'), headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=20) as response:
+        with urllib.request.urlopen(req, timeout=25) as response:
             res_data = json.loads(response.read().decode('utf-8'))
             return res_data["choices"][0]["message"]["content"].strip()
 
-    # ─── PROVIDER 3: PERPLEXITY ──────────────────────────────────────────────
+    # ─── PROVIDER 3: HUGGING FACE INFERENCE API ──────────────────────────────
+    def _call_huggingface(self, prompt: str, image_bytes: Optional[bytes] = None) -> str:
+        """
+        Call Hugging Face Serverless Inference API via Router OpenAI-compatible chat endpoint.
+        Models: Qwen/Qwen2.5-7B-Instruct, meta-llama/Llama-3.2-3B-Instruct, mistralai/Mistral-7B-Instruct-v0.3
+        """
+        self.reload_keys()
+        if not self.huggingface_api_key or len(self.huggingface_api_key) < 5:
+            raise ValueError("Hugging Face API key / token missing")
+
+        hf_models = [
+            "Qwen/Qwen2.5-7B-Instruct",
+            "meta-llama/Llama-3.2-3B-Instruct",
+            "mistralai/Mistral-7B-Instruct-v0.3"
+        ]
+
+        url = "https://router.huggingface.co/hf-inference/v1/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self.huggingface_api_key}",
+            "Content-Type": "application/json"
+        }
+
+        last_error = None
+        for model in hf_models:
+            try:
+                payload = {
+                    "model": model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0.2,
+                    "max_tokens": 500
+                }
+                req = urllib.request.Request(url, data=json.dumps(payload).encode('utf-8'), headers=headers, method="POST")
+                with urllib.request.urlopen(req, timeout=25) as response:
+                    res_data = json.loads(response.read().decode('utf-8'))
+                    return res_data["choices"][0]["message"]["content"].strip()
+            except Exception as e:
+                last_error = e
+                continue
+
+        raise last_error or RuntimeError("Hugging Face inference failed across all models")
+
+    # ─── PROVIDER 4: PERPLEXITY ──────────────────────────────────────────────
     def _call_perplexity(self, prompt: str) -> str:
         """Call Perplexity API (sonar) via HTTP."""
+        self.reload_keys()
         if not self.perplexity_api_key or len(self.perplexity_api_key) < 10:
             raise ValueError("Perplexity API key missing")
 
@@ -171,27 +235,36 @@ class AIProviderManager:
     def generate_completion(self, prompt: str, image_bytes: Optional[bytes] = None) -> Tuple[str, str]:
         """
         Attempts text/multimodal generation across available providers in order:
-        1. Gemini -> 2. OpenAI -> 3. Perplexity -> Throws error for local fallback handling
+        1. Gemini -> 2. OpenAI (ChatGPT) -> 3. Hugging Face -> 4. Perplexity
         Returns: (response_text, provider_used)
         """
+        self.reload_keys()
+
         # 1. Try Gemini
-        res, err = self._execute_with_retry(lambda: self._call_gemini(prompt, image_bytes), "Gemini")
-        if res:
-            return res, "Google Gemini"
-
-        # 2. Try OpenAI
-        if self.openai_api_key:
-            res, err = self._execute_with_retry(lambda: self._call_openai(prompt, image_bytes), "OpenAI")
+        if self.gemini_api_key and len(self.gemini_api_key) > 10:
+            res, err = self._execute_with_retry(lambda: self._call_gemini(prompt, image_bytes), "Gemini")
             if res:
-                return res, "OpenAI GPT-4o"
+                return res, "Google Gemini"
 
-        # 3. Try Perplexity (text only)
-        if self.perplexity_api_key and not image_bytes:
+        # 2. Try OpenAI (ChatGPT)
+        if self.openai_api_key and len(self.openai_api_key) > 10:
+            res, err = self._execute_with_retry(lambda: self._call_openai(prompt, image_bytes), "OpenAI ChatGPT")
+            if res:
+                return res, "OpenAI ChatGPT"
+
+        # 3. Try Hugging Face
+        if self.huggingface_api_key and len(self.huggingface_api_key) > 5 and not image_bytes:
+            res, err = self._execute_with_retry(lambda: self._call_huggingface(prompt, image_bytes), "Hugging Face")
+            if res:
+                return res, "Hugging Face AI"
+
+        # 4. Try Perplexity (text only)
+        if self.perplexity_api_key and len(self.perplexity_api_key) > 10 and not image_bytes:
             res, err = self._execute_with_retry(lambda: self._call_perplexity(prompt), "Perplexity")
             if res:
                 return res, "Perplexity AI"
 
-        raise RuntimeError("All configured AI providers (Gemini, OpenAI, Perplexity) failed or exceeded quota.")
+        raise RuntimeError("All configured AI providers (Gemini, OpenAI, Hugging Face, Perplexity) failed or are not configured.")
 
     def parse_json_response(self, text: str) -> Dict[str, Any]:
         """Extracts and parses JSON safely from LLM output."""
