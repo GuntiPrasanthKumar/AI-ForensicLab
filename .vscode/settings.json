@@ -1,4 +1,5 @@
 {
+  "python.defaultInterpreterPath": "C:\\Users\\PRASHANT KUMAR\\AppData\\Local\\Programs\\Python\\Python310\\python.exe",
   "python.analysis.extraPaths": [
     "./ai-service",
     "."

@@ -1,0 +1,4 @@
+project-includes = ["ai-service", "benchmark"]
+search-path = ["ai-service", "."]
+python-interpreter-path = "C:\\Users\\PRASHANT KUMAR\\AppData\\Local\\Programs\\Python\\Python310\\python.exe"
+python-version = "3.10"

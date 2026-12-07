@@ -264,63 +264,32 @@ class BenchmarkEvaluator:
 
     def _export_pdf(self, data: Dict[str, Any], filepath: str):
         try:
-            from reportlab.lib.pagesizes import letter
-            from reportlab.pdfgen import canvas
+            from fpdf import FPDF
 
-            c = canvas.Canvas(filepath, pagesize=letter)
-            c.setFont("Helvetica-Bold", 16)
-            c.drawString(50, 750, "AI Forensic Lab - Benchmark Evaluation Report")
-            c.setFont("Helvetica", 10)
-            c.drawString(50, 735, f"Timestamp: {data['benchmark_timestamp']} | Winner: {data['best_model']['name']}")
-            c.line(50, 725, 550, 725)
+            pdf = FPDF()
+            pdf.add_page()
+            pdf.set_font("Helvetica", "B", 16)
+            pdf.cell(0, 10, "AI Forensic Lab - Benchmark Evaluation Report", new_x="LMARGIN", new_y="NEXT")
+            pdf.set_font("Helvetica", "", 10)
+            pdf.cell(0, 8, f"Timestamp: {data['benchmark_timestamp']} | Winner: {data['best_model']['name']}", new_x="LMARGIN", new_y="NEXT")
+            pdf.ln(4)
 
-            y = 700
             for m_key, m_data in data.get("model_results", {}).items():
                 m = m_data["metrics"]
                 cm = m_data["confusion_matrix"]
-
-                c.setFont("Helvetica-Bold", 12)
-                c.drawString(50, y, f"Model: {m_data['model_name']} ({m_key}) [Composite: {m_data.get('composite_score', 0)}]")
-                y -= 18
-
-                c.setFont("Helvetica", 10)
-                c.drawString(60, y, f"Accuracy: {m['accuracy']}% | Precision: {m['precision']}% | Recall: {m['recall']}% | F1: {m['f1_score']}%")
-                y -= 15
-                c.drawString(60, y, f"Specificity: {m['specificity']}% | FPR: {m['false_positive_rate']}% | FNR: {m['false_negative_rate']}% | ROC-AUC: {m['roc_auc']}")
-                y -= 15
-                c.drawString(60, y, f"Confusion: [TP: {cm['TP']}, FP: {cm['FP']}, TN: {cm['TN']}, FN: {cm['FN']}] | Time: {m['avg_inference_time_ms']}ms | Mem: {m['memory_usage_mb']}MB")
-                y -= 25
-
-                if y < 100:
-                    c.showPage()
-                    y = 750
-
-            c.save()
-        except ImportError:
-            try:
-                from fpdf import FPDF
-                pdf = FPDF()
-                pdf.add_page()
-                pdf.set_font("Helvetica", "B", 16)
-                pdf.cell(0, 10, "AI Forensic Lab - Benchmark Evaluation Report", ln=True)
+                pdf.set_font("Helvetica", "B", 12)
+                pdf.cell(0, 8, f"Model: {m_data['model_name']} ({m_key}) [Composite: {m_data.get('composite_score', 0)}]", new_x="LMARGIN", new_y="NEXT")
                 pdf.set_font("Helvetica", "", 10)
-                pdf.cell(0, 8, f"Timestamp: {data['benchmark_timestamp']} | Winner: {data['best_model']['name']}", ln=True)
-                pdf.ln(4)
-                for m_key, m_data in data.get("model_results", {}).items():
-                    m = m_data["metrics"]
-                    cm = m_data["confusion_matrix"]
-                    pdf.set_font("Helvetica", "B", 12)
-                    pdf.cell(0, 8, f"Model: {m_data['model_name']} ({m_key}) [Composite: {m_data.get('composite_score', 0)}]", ln=True)
-                    pdf.set_font("Helvetica", "", 10)
-                    pdf.cell(0, 6, f"Accuracy: {m['accuracy']}% | Precision: {m['precision']}% | Recall: {m['recall']}% | F1: {m['f1_score']}%", ln=True)
-                    pdf.cell(0, 6, f"Specificity: {m['specificity']}% | FPR: {m['false_positive_rate']}% | FNR: {m['false_negative_rate']}% | ROC-AUC: {m['roc_auc']}", ln=True)
-                    pdf.cell(0, 6, f"Confusion: [TP: {cm['TP']}, FP: {cm['FP']}, TN: {cm['TN']}, FN: {cm['FN']}] | Time: {m['avg_inference_time_ms']}ms | Mem: {m['memory_usage_mb']}MB", ln=True)
-                    pdf.ln(3)
-                pdf.output(filepath)
-            except ImportError:
-                with open(filepath + ".txt", "w", encoding="utf-8") as fh:
-                    fh.write(f"AI Forensic Lab - Benchmark Report ({data['benchmark_timestamp']})\n")
-                    fh.write(json.dumps(data, indent=2))
+                pdf.cell(0, 6, f"Accuracy: {m['accuracy']}% | Precision: {m['precision']}% | Recall: {m['recall']}% | F1: {m['f1_score']}%", new_x="LMARGIN", new_y="NEXT")
+                pdf.cell(0, 6, f"Specificity: {m['specificity']}% | FPR: {m['false_positive_rate']}% | FNR: {m['false_negative_rate']}% | ROC-AUC: {m['roc_auc']}", new_x="LMARGIN", new_y="NEXT")
+                pdf.cell(0, 6, f"Confusion: [TP: {cm['TP']}, FP: {cm['FP']}, TN: {cm['TN']}, FN: {cm['FN']}] | Time: {m['avg_inference_time_ms']}ms | Mem: {m['memory_usage_mb']}MB", new_x="LMARGIN", new_y="NEXT")
+                pdf.ln(3)
+
+            pdf.output(filepath)
+        except ImportError:
+            with open(filepath + ".txt", "w", encoding="utf-8") as fh:
+                fh.write(f"AI Forensic Lab - Benchmark Report ({data['benchmark_timestamp']})\n")
+                fh.write(json.dumps(data, indent=2))
 
     def _export_markdown(self, data: Dict[str, Any], filepath: str):
         with open(filepath, "w", encoding="utf-8") as fh:
