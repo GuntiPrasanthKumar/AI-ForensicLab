@@ -19,7 +19,7 @@ class DatasetManager:
     and structured JSON index generation for the active benchmark suite.
     """
 
-    def __init__(self, dataset_dir: str | Path = None, output_index_path: str | Path = None):
+    def __init__(self, dataset_dir: Optional[str | Path] = None, output_index_path: Optional[str | Path] = None):
         base_dir = Path(__file__).resolve().parent.parent
         self.dataset_dir = Path(dataset_dir).resolve() if dataset_dir else (base_dir / "datasets")
         self.output_index_path = Path(output_index_path).resolve() if output_index_path else (base_dir / "reports" / "dataset_index.json")
@@ -113,7 +113,7 @@ class DatasetManager:
             "images": images
         }
 
-    def save_index(self, index_data: Dict[str, Any], output_path: str | Path = None) -> Path:
+    def save_index(self, index_data: Dict[str, Any], output_path: Optional[str | Path] = None) -> Path:
         """Saves structured index JSON to disk."""
         target = Path(output_path).resolve() if output_path else self.output_index_path
         target.parent.mkdir(parents=True, exist_ok=True)

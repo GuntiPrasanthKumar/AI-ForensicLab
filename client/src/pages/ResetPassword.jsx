@@ -2,8 +2,9 @@ import { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import { Lock, ShieldCheck, ArrowLeft, RefreshCw, Mail } from "lucide-react";
 import axios from "axios";
+import { API_BASE } from "../config/api";
 
-const API_BASE = `${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/auth`;
+const AUTH_API_BASE = `${API_BASE}/auth`;
 
 const ResetPassword = () => {
   const location = useLocation();
@@ -79,7 +80,7 @@ const ResetPassword = () => {
     setMessage("");
 
     try {
-      await axios.post(`${API_BASE}/verify-reset-otp`, { email, otp: code });
+      await axios.post(`${AUTH_API_BASE}/verify-reset-otp`, { email, otp: code });
       setVerifiedOtp(code);
       setStep("password");
       setMessage("Code verified! Set your new password below.");
@@ -106,7 +107,7 @@ const ResetPassword = () => {
 
     setLoading(true);
     try {
-      const res = await axios.post(`${API_BASE}/reset-password`, {
+      const res = await axios.post(`${AUTH_API_BASE}/reset-password`, {
         email,
         otp: verifiedOtp,
         password,
@@ -129,7 +130,7 @@ const ResetPassword = () => {
     setMessage("");
 
     try {
-      const res = await axios.post(`${API_BASE}/resend-reset-otp`, { email });
+      const res = await axios.post(`${AUTH_API_BASE}/resend-reset-otp`, { email });
       setMessage(res.data.message || "A new reset code has been sent to your email.");
       setCooldown(60);
       setOtp(["", "", "", "", "", ""]);

@@ -1,9 +1,10 @@
 import { useState, useContext, useEffect } from "react";
-import { AuthContext } from "../context/AuthContext";
+import { AuthContext } from "../context/authContextInstance";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { UserPlus, LogIn, Mail, Lock, User as UserIcon } from "lucide-react";
 import { Turnstile } from "@marsidev/react-turnstile";
 import axios from "axios";
+import { API_BASE } from "../config/api";
 
 const Auth = () => {
   const location = useLocation();
@@ -13,6 +14,7 @@ const Auth = () => {
   const [successMsg, setSuccessMsg] = useState("");
   const [loading, setLoading] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   
   const { fetchUser, user } = useContext(AuthContext);
   const navigate = useNavigate();
@@ -28,7 +30,7 @@ const Auth = () => {
     if (user) navigate("/app");
   }, [user, navigate]);
 
-  const API_BASE = import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api/auth` : "http://localhost:5000/api/auth";
+  const AUTH_API_BASE = `${API_BASE}/auth`;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -50,7 +52,7 @@ const Auth = () => {
         ? { email: formData.email, password: formData.password, turnstileToken: tokenToSend } 
         : { ...formData, turnstileToken: tokenToSend };
         
-      const res = await axios.post(`${API_BASE}${endpoint}`, payload, {
+      const res = await axios.post(`${AUTH_API_BASE}${endpoint}`, payload, {
         withCredentials: true,
       });
       
@@ -61,11 +63,18 @@ const Auth = () => {
         }
       }
       if (res.data?.token) {
-        try { localStorage.setItem("auth_token", res.data.token); } catch (_) {}
+        try {
+          localStorage.setItem("auth_token", res.data.token);
+        } catch (storageErr) {
+          console.warn("Unable to store auth token:", storageErr);
+        }
       }
       await fetchUser();
       navigate("/app");
     } catch (err) {
+      // Turnstile tokens are single-use; force a fresh challenge on failure
+      setTurnstileToken("");
+      setTurnstileResetKey((prev) => prev + 1);
       const data = err.response?.data;
       if (data?.requiresEmailVerification) {
         navigate("/verify-email-otp", { state: { email: data.email || formData.email } });
@@ -163,7 +172,7 @@ const Auth = () => {
 
           <div className="flex justify-center w-full overflow-x-auto">
             <Turnstile
-              key={isLogin ? 'login' : 'register'}
+              key={`${isLogin ? 'login' : 'register'}-${turnstileResetKey}`}
               siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY || "1x00000000000000000000AA"}
               onSuccess={(token) => setTurnstileToken(token)}
               onError={() => setError("CAPTCHA Error. Please try again.")}

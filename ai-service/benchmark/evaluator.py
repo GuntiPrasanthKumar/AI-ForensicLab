@@ -16,6 +16,7 @@ if AI_SERVICE_DIR not in sys.path:
 from models.model_manager import model_manager
 from services.image_analyzer import analyze_image_authenticity
 try:
+    # pyrefly: ignore [missing-import]
     from benchmark.scripts.dataset_generator import populate_all_datasets
     from benchmark.metrics.metric_calculator import MetricCalculator
 except (ImportError, ModuleNotFoundError):
@@ -23,7 +24,9 @@ except (ImportError, ModuleNotFoundError):
         from .scripts.dataset_generator import populate_all_datasets
         from .metrics.metric_calculator import MetricCalculator
     except (ImportError, ModuleNotFoundError):
+        # pyrefly: ignore [missing-import]
         from scripts.dataset_generator import populate_all_datasets
+        # pyrefly: ignore [missing-import]
         from metrics.metric_calculator import MetricCalculator
 
 BENCHMARK_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -45,7 +48,7 @@ class BenchmarkEvaluator:
     def __init__(self):
         populate_all_datasets(3)
 
-    def run_benchmark(self, model_keys: List[str] = None, categories: List[str] = None, limit: Optional[int] = None) -> Dict[str, Any]:
+    def run_benchmark(self, model_keys: Optional[List[str]] = None, categories: Optional[List[str]] = None, limit: Optional[int] = None) -> Dict[str, Any]:
         """
         Runs automated benchmark evaluation.
         - model_keys: Optional list of model IDs (defaults to all in model_manager)
@@ -140,7 +143,7 @@ class BenchmarkEvaluator:
 
         return summary
 
-    def _evaluate_single_model(self, model_key: str, categories: List[str] = None, limit: Optional[int] = None) -> Dict[str, Any]:
+    def _evaluate_single_model(self, model_key: str, categories: Optional[List[str]] = None, limit: Optional[int] = None) -> Dict[str, Any]:
         """Runs dataset evaluation pipeline for a single model."""
         os.environ["PRIMARY_IMAGE_MODEL"] = model_key
 
@@ -294,9 +297,30 @@ class BenchmarkEvaluator:
 
             c.save()
         except ImportError:
-            with open(filepath, "w", encoding="utf-8") as fh:
-                fh.write(f"AI Forensic Lab - Benchmark Report ({data['benchmark_timestamp']})\n")
-                fh.write(json.dumps(data, indent=2))
+            try:
+                from fpdf import FPDF
+                pdf = FPDF()
+                pdf.add_page()
+                pdf.set_font("Helvetica", "B", 16)
+                pdf.cell(0, 10, "AI Forensic Lab - Benchmark Evaluation Report", ln=True)
+                pdf.set_font("Helvetica", "", 10)
+                pdf.cell(0, 8, f"Timestamp: {data['benchmark_timestamp']} | Winner: {data['best_model']['name']}", ln=True)
+                pdf.ln(4)
+                for m_key, m_data in data.get("model_results", {}).items():
+                    m = m_data["metrics"]
+                    cm = m_data["confusion_matrix"]
+                    pdf.set_font("Helvetica", "B", 12)
+                    pdf.cell(0, 8, f"Model: {m_data['model_name']} ({m_key}) [Composite: {m_data.get('composite_score', 0)}]", ln=True)
+                    pdf.set_font("Helvetica", "", 10)
+                    pdf.cell(0, 6, f"Accuracy: {m['accuracy']}% | Precision: {m['precision']}% | Recall: {m['recall']}% | F1: {m['f1_score']}%", ln=True)
+                    pdf.cell(0, 6, f"Specificity: {m['specificity']}% | FPR: {m['false_positive_rate']}% | FNR: {m['false_negative_rate']}% | ROC-AUC: {m['roc_auc']}", ln=True)
+                    pdf.cell(0, 6, f"Confusion: [TP: {cm['TP']}, FP: {cm['FP']}, TN: {cm['TN']}, FN: {cm['FN']}] | Time: {m['avg_inference_time_ms']}ms | Mem: {m['memory_usage_mb']}MB", ln=True)
+                    pdf.ln(3)
+                pdf.output(filepath)
+            except ImportError:
+                with open(filepath + ".txt", "w", encoding="utf-8") as fh:
+                    fh.write(f"AI Forensic Lab - Benchmark Report ({data['benchmark_timestamp']})\n")
+                    fh.write(json.dumps(data, indent=2))
 
     def _export_markdown(self, data: Dict[str, Any], filepath: str):
         with open(filepath, "w", encoding="utf-8") as fh:

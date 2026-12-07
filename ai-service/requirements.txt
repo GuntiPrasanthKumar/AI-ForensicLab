@@ -9,3 +9,8 @@ nltk
 opencv-python-headless
 mediapipe
 Pillow
+torch
+torchvision
+transformers
+timm
+fpdf2

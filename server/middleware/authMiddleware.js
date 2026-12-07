@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const env = require("../config/env");
 
 const authMiddleware = async (req, res, next) => {
   // Extract token from HttpOnly cookie or Authorization header (Bearer <token>)
@@ -13,7 +14,7 @@ const authMiddleware = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || "ai_detector_secret_123");
+    const decoded = jwt.verify(token, env.JWT_SECRET);
     
     // Verify user exists and token version matches (for invalidating sessions on password reset)
     const user = await User.findById(decoded.userId);

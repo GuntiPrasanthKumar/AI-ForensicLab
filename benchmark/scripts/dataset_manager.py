@@ -2,7 +2,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
 from benchmark.scripts.scanner import DatasetScanner
 from benchmark.scripts.validator import ImageValidator
@@ -23,7 +23,7 @@ class DatasetManager:
     and structured JSON index generation.
     """
 
-    def __init__(self, dataset_dir: str | Path = None, output_index_path: str | Path = None):
+    def __init__(self, dataset_dir: Optional[str | Path] = None, output_index_path: Optional[str | Path] = None):
         project_root = Path(__file__).resolve().parent.parent.parent
         self.dataset_dir = Path(dataset_dir).resolve() if dataset_dir else (project_root / "benchmark" / "datasets")
         self.output_index_path = Path(output_index_path).resolve() if output_index_path else (project_root / "benchmark" / "results" / "dataset_index.json")
@@ -91,7 +91,7 @@ class DatasetManager:
             "images": final_images
         }
 
-    def save_index(self, index_data: Dict[str, Any], output_path: str | Path = None) -> Path:
+    def save_index(self, index_data: Dict[str, Any], output_path: Optional[str | Path] = None) -> Path:
         """
         Saves the structured index dictionary to a JSON file.
         """

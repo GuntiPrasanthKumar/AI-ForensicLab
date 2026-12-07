@@ -1,5 +1,6 @@
+const path = require("path");
 const mongoose = require("mongoose");
-require("dotenv").config();
+require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 const User = require("../models/User");
 
 async function migrate() {
@@ -14,7 +15,6 @@ async function migrate() {
           isVerified: true, 
           role: "user", 
           loginAttempts: 0, 
-          mfaEnabled: false, 
           tokenVersion: 0 
         } 
       }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Mail, ArrowLeft } from "lucide-react";
 import axios from "axios";
+import { API_BASE } from "../config/api";
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState("");
@@ -17,8 +18,7 @@ const ForgotPassword = () => {
     setMessage("");
 
     try {
-      const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
-      const res = await axios.post(`${API_BASE}/api/auth/forgot-password`, { email });
+      const res = await axios.post(`${API_BASE}/auth/forgot-password`, { email });
       
       if (res.data.sent) {
         // Navigate to the reset password page with OTP input

@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from typing import List, Dict, Any, Set
+from typing import List, Dict, Any, Set, Optional
 
 SUPPORTED_IMAGE_EXTENSIONS: Set[str] = {
     ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif"
@@ -15,7 +15,7 @@ class DatasetScanner:
     and infers ground-truth labels and source categories from directory structures.
     """
 
-    def __init__(self, dataset_dir: str | Path, supported_extensions: Set[str] = None):
+    def __init__(self, dataset_dir: str | Path, supported_extensions: Optional[Set[str]] = None):
         self.dataset_dir = Path(dataset_dir).resolve()
         self.supported_extensions = {
             ext.lower() for ext in (supported_extensions or SUPPORTED_IMAGE_EXTENSIONS)

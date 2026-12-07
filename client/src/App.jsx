@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from "react-router-dom";
-import { AuthProvider, AuthContext } from "./context/AuthContext";
+import { AuthProvider } from "./context/AuthContext";
+import { AuthContext } from "./context/authContextInstance";
 import { useContext, useEffect } from "react";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";

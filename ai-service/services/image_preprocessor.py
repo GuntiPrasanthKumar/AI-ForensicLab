@@ -22,21 +22,21 @@ def preprocess_image(image_bytes: bytes) -> Dict[str, Any]:
 
     # 2. Open PIL Image & Validate Integrity
     try:
-        raw_img = Image.open(io.BytesIO(image_bytes))
-        image_format = (raw_img.format or "JPEG").upper()
+        orig_img = Image.open(io.BytesIO(image_bytes))
+        image_format = (orig_img.format or "JPEG").upper()
     except Exception as e:
         raise ValueError(f"Corrupted or unreadable image file: {str(e)}")
 
-    if image_format not in SUPPORTED_FORMATS and raw_img.format not in SUPPORTED_FORMATS:
+    if image_format not in SUPPORTED_FORMATS and orig_img.format not in SUPPORTED_FORMATS:
         # Allow fallback if PIL recognized image despite format extension
-        if not raw_img.format:
+        if not orig_img.format:
             raise ValueError(f"Unsupported image format: {image_format}")
 
-    # Auto-orient based on EXIF orientation if present
+    # Auto-orient based on EXIF orientation if present (keep orig_img untouched for metadata)
     try:
-        raw_img = ImageOps.exif_transpose(raw_img)
+        raw_img = ImageOps.exif_transpose(orig_img)
     except Exception:
-        pass
+        raw_img = orig_img
 
     width, height = raw_img.size
 
@@ -62,5 +62,5 @@ def preprocess_image(image_bytes: bytes) -> Dict[str, Any]:
         "mode": rgb_img.mode,
         "file_size": len(image_bytes),
         "hash": sha256_hash,
-        "raw_img_ref": raw_img
+        "raw_img_ref": orig_img
     }

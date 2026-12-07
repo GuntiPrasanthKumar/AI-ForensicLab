@@ -4,7 +4,7 @@ import json
 import argparse
 import logging
 from pathlib import Path
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 # Add project root to sys.path
 project_root = Path(__file__).resolve().parent.parent.parent
@@ -39,7 +39,7 @@ def parse_args():
     return parser.parse_args()
 
 
-def process_metrics(input_path: str | Path = None, output_dir: str | Path = None) -> Dict[str, Any]:
+def process_metrics(input_path: Optional[str | Path] = None, output_dir: Optional[str | Path] = None) -> Dict[str, Any]:
     root = Path(__file__).resolve().parent.parent.parent
     in_file = Path(input_path).resolve() if input_path else (root / "benchmark" / "results" / "latest_run.json")
     out_dir = Path(output_dir).resolve() if output_dir else (root / "benchmark" / "results")

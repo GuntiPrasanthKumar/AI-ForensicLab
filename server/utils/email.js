@@ -9,11 +9,21 @@ function isEmailConfigured() {
   return Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS);
 }
 
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function buildOtpEmailHtml(otp, name) {
+  const safeName = escapeHtml(name || "there");
   return `
     <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 12px;">
       <h2 style="color: #3b82f6; margin-top: 0;">AI Forensic Lab</h2>
-      <p>Hi ${name || "there"},</p>
+      <p>Hi ${safeName},</p>
       <p>Your email verification code is:</p>
       <p style="font-size: 32px; font-weight: bold; letter-spacing: 8px; text-align: center; color: #60a5fa; margin: 24px 0;">${otp}</p>
       <p style="color: #9ca3af; font-size: 14px;">This code expires in 10 minutes. If you did not create an account, you can ignore this email.</p>
@@ -22,10 +32,11 @@ function buildOtpEmailHtml(otp, name) {
 }
 
 function buildResetOtpEmailHtml(otp, name) {
+  const safeName = escapeHtml(name || "there");
   return `
     <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff; border-radius: 12px;">
       <h2 style="color: #3b82f6; margin-top: 0;">AI Forensic Lab</h2>
-      <p>Hi ${name || "there"},</p>
+      <p>Hi ${safeName},</p>
       <p>You requested a password reset. Your verification code is:</p>
       <p style="font-size: 32px; font-weight: bold; letter-spacing: 8px; text-align: center; color: #f59e0b; margin: 24px 0;">${otp}</p>
       <p style="color: #9ca3af; font-size: 14px;">This code expires in 10 minutes. If you did not request a password reset, you can safely ignore this email — your password will remain unchanged.</p>

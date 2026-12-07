@@ -35,8 +35,8 @@ class BenchmarkRunner:
 
     def __init__(
         self,
-        index_path: str | Path = None,
-        output_dir: str | Path = None,
+        index_path: Optional[str | Path] = None,
+        output_dir: Optional[str | Path] = None,
         model: str = "primary",
         limit: Optional[int] = None,
         source: Optional[str] = None,

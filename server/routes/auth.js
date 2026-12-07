@@ -18,9 +18,11 @@ const {
   isResetOtpValid,
 } = require("../utils/otp");
 const verifyTurnstile = require("../utils/turnstile");
+const env = require("../config/env");
+const { validateRegisterInput, validateLoginInput } = require("../validators/authValidator");
 
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || "ai_detector_secret_123";
+const JWT_SECRET = env.JWT_SECRET;
 
 // Helper to set cookie safely
 const sendTokenCookie = (res, user) => {
@@ -89,21 +91,22 @@ router.post("/register", authLimiter, async (req, res) => {
     console.log("[AUTH] Registration attempt for:", email);
 
     // 1. Validate input
-    if (!name || !email || !password) {
-      return res.status(400).json({ message: "Name, email, and password are required." });
+    const validationError = validateRegisterInput(req.body);
+    if (validationError) {
+      return res.status(400).json({ message: validationError });
     }
+    const cleanEmail = String(email).toLowerCase().trim();
 
-    // 2. Verify CAPTCHA
-    if (!turnstileToken) {
-      return res.status(400).json({ message: "Please wait for CAPTCHA to verify before submitting." });
-    }
-    const captchaResult = await verifyTurnstile(turnstileToken);
-    if (!captchaResult.success && process.env.NODE_ENV === "production") {
-      const maskedSecret = process.env.TURNSTILE_SECRET_KEY 
-        ? `${process.env.TURNSTILE_SECRET_KEY.substring(0, 10)}... (len: ${process.env.TURNSTILE_SECRET_KEY.length})` 
-        : "NOT_SET";
-      const codes = (captchaResult.errorCodes || []).join(", ") || "invalid-token";
-      return res.status(400).json({ message: `CAPTCHA verification failed [${codes}]. (Backend Secret: ${maskedSecret})` });
+    // 2. Verify CAPTCHA (required in production, optional in dev)
+    if (process.env.NODE_ENV === "production" || turnstileToken) {
+      if (!turnstileToken) {
+        return res.status(400).json({ message: "Please wait for CAPTCHA to verify before submitting." });
+      }
+      const captchaResult = await verifyTurnstile(turnstileToken);
+      if (!captchaResult.success && process.env.NODE_ENV === "production") {
+        const codes = (captchaResult.errorCodes || []).join(", ") || "invalid-token";
+        return res.status(400).json({ message: `CAPTCHA verification failed [${codes}]. Please try again.` });
+      }
     }
 
     // 3. Check email service BEFORE creating user (fix: prevents orphaned users)
@@ -115,11 +118,11 @@ router.post("/register", authLimiter, async (req, res) => {
     }
 
     // 4. Check for existing account
-    const existing = await User.findOne({ email });
+    const existing = await User.findOne({ email: cleanEmail });
     if (existing) {
       // If unverified and older than 30 min, allow re-registration by deleting the stale entry
       if (!existing.isVerified && existing.createdAt < new Date(Date.now() - 30 * 60 * 1000)) {
-        console.log("[AUTH] Removing stale unverified account for:", email);
+        console.log("[AUTH] Removing stale unverified account for:", cleanEmail);
         await User.findByIdAndDelete(existing._id);
       } else {
         return res.status(400).json({ message: "An account with this email already exists." });
@@ -128,7 +131,7 @@ router.post("/register", authLimiter, async (req, res) => {
 
     // 5. Create user and generate OTP
     const otp = generateOtp();
-    const user = new User({ name, email, password, isVerified: false });
+    const user = new User({ name: String(name).trim(), email: cleanEmail, password, isVerified: false });
     setEmailOtpFields(user, otp);
     await user.save();
     console.log("[AUTH] User created:", email, "| ID:", user._id);
@@ -266,26 +269,30 @@ router.post("/login", authLimiter, async (req, res) => {
   try {
     console.log("[AUTH] Login attempt for:", email);
 
-    // 1. Verify CAPTCHA
-    if (!turnstileToken) {
-      return res.status(400).json({ message: "Please wait for CAPTCHA to verify before submitting." });
-    }
-    const captchaResult = await verifyTurnstile(turnstileToken);
-    if (!captchaResult.success && process.env.NODE_ENV === "production") {
-      const maskedSecret = process.env.TURNSTILE_SECRET_KEY 
-        ? `${process.env.TURNSTILE_SECRET_KEY.substring(0, 10)}... (len: ${process.env.TURNSTILE_SECRET_KEY.length})` 
-        : "NOT_SET";
-      const codes = (captchaResult.errorCodes || []).join(", ") || "invalid-token";
-      return res.status(400).json({ message: `CAPTCHA verification failed [${codes}]. (Backend Secret: ${maskedSecret})` });
+    const loginValidationError = validateLoginInput(req.body);
+    if (loginValidationError) {
+      return res.status(400).json({ message: loginValidationError });
     }
 
-    const cleanEmail = email ? String(email).toLowerCase().trim() : "";
+    // 1. Verify CAPTCHA (required in production, optional in dev)
+    if (process.env.NODE_ENV === "production" || turnstileToken) {
+      if (!turnstileToken) {
+        return res.status(400).json({ message: "Please wait for CAPTCHA to verify before submitting." });
+      }
+      const captchaResult = await verifyTurnstile(turnstileToken);
+      if (!captchaResult.success && process.env.NODE_ENV === "production") {
+        const codes = (captchaResult.errorCodes || []).join(", ") || "invalid-token";
+        return res.status(400).json({ message: `CAPTCHA verification failed [${codes}]. Please try again.` });
+      }
+    }
+
+    const cleanEmail = String(email).toLowerCase().trim();
     const user = await User.findOne({ email: cleanEmail });
     
     // Generic error
     const invalidCredentialsMsg = "Invalid credentials";
     
-    if (!user) {
+    if (!user || !user.password) {
       await safeAuditLog({ email: cleanEmail, action: 'LOGIN_FAILED', ipAddress: req.ip });
       return res.status(400).json({ message: invalidCredentialsMsg });
     }
@@ -570,9 +577,13 @@ router.delete("/delete", authMiddleware, async (req, res) => {
       const Result = require("../models/Result");
       await Result.deleteMany({ user: req.user.userId });
     } catch (_) { /* Result model not available */ }
-    await safeAuditLog({ email: user.email, action: 'PASSWORD_RESET', ipAddress: req.ip });
+    await safeAuditLog({ email: user.email, action: 'ACCOUNT_DELETED', ipAddress: req.ip });
 
-    res.clearCookie("token", { httpOnly: true, secure: true, sameSite: "none" });
+    res.clearCookie("token", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    });
     res.json({ message: "User deleted" });
   } catch (err) {
     console.error("[AUTH] DELETE USER ERROR Stack:", err.stack || err);

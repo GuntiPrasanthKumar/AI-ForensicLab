@@ -58,26 +58,45 @@ class PyTorchSpectralDetector(BaseForensicModel):
         lap_var = float(np.var(lap))
 
         # 3. Color Channel Correlation
+        def _safe_corr(c1: np.ndarray, c2: np.ndarray) -> float:
+            if float(np.std(c1)) < 1e-6 or float(np.std(c2)) < 1e-6:
+                return 0.5
+            return float(np.nan_to_num(np.abs(np.corrcoef(c1.flatten(), c2.flatten())[0, 1]), nan=0.5))
+
         r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
-        rg_corr = float(np.abs(np.corrcoef(r.flatten(), g.flatten())[0, 1]))
-        rb_corr = float(np.abs(np.corrcoef(r.flatten(), b.flatten())[0, 1]))
-        gb_corr = float(np.abs(np.corrcoef(g.flatten(), b.flatten())[0, 1]))
+        rg_corr = _safe_corr(r, g)
+        rb_corr = _safe_corr(r, b)
+        gb_corr = _safe_corr(g, b)
         avg_color_corr = (rg_corr + rb_corr + gb_corr) / 3.0
 
         # 4. PyTorch High-Pass Tensor Variance
         hp_var = float(torch.var(norm_tensor).item())
 
-        # Dynamic AI probability calculation
-        fft_score = np.clip((fft_high_ratio - 0.08) / 0.15 * 50.0, 0, 50)
-        smooth_score = 30.0 if lap_var < 0.008 else max(0.0, (0.02 - lap_var) * 1000.0)
-        color_score = max(0.0, (avg_color_corr - 0.92) * 200.0) if avg_color_corr > 0.92 else 0.0
+        # Calibrated AI probability calculation:
+        # - Synthetic/AI images exhibit either ultra-smooth spatial gradients (low lap_var)
+        #   and depleted high-frequency sensor grain (low fft_high_ratio < 0.11),
+        #   OR periodic upsampler grid energy with abnormally high inter-channel correlation.
+        if lap_var < 0.0005:
+            smooth_score = 42.0
+        elif lap_var < 0.003:
+            smooth_score = 30.0
+        elif lap_var < 0.008:
+            smooth_score = 18.0
+        else:
+            smooth_score = 5.0
 
-        base_ai_score = 15.0 + fft_score + min(35.0, smooth_score) + min(20.0, color_score)
-        
-        # Add dynamic variation based on image byte hash
-        img_bytes_sample = arr.tobytes()[::128]
-        sample_hash = sum(img_bytes_sample) % 100 / 10.0
-        final_prob = float(np.clip(base_ai_score + sample_hash - 5.0, 3.2, 96.8))
+        if fft_high_ratio < 0.09:
+            # Missing natural camera high-frequency sensor grain
+            fft_score = 32.0
+        elif 0.22 <= fft_high_ratio <= 0.36:
+            # Elevated periodic lattice / upsampling artifacts
+            fft_score = 22.0
+        else:
+            fft_score = 8.0
+
+        color_score = min(20.0, (avg_color_corr - 0.90) * 200.0) if avg_color_corr > 0.90 else 0.0
+
+        final_prob = float(np.clip(10.0 + smooth_score + fft_score + color_score, 5.0, 95.0))
 
         return {
             "ai_model_probability": round(final_prob, 1),

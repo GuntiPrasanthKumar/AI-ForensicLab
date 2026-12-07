@@ -2,12 +2,10 @@ const express = require("express");
 const axios = require("axios");
 const router = express.Router();
 const authMiddleware = require("../middleware/authMiddleware");
+const env = require("../config/env");
 
 const getAiUrl = () => {
-  const defaultUrl = process.env.NODE_ENV === "production" 
-    ? "https://ai-forensiclab-2.onrender.com" 
-    : "http://localhost:8000";
-  return (process.env.AI_SERVICE_URL || defaultUrl).replace(/\/+$/, "") + "/api/benchmark";
+  return env.AI_SERVICE_URL.replace(/\/+$/, "") + "/api/benchmark";
 };
 
 // GET /api/benchmark/summary

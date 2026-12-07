@@ -26,8 +26,12 @@ class HuggingFaceViTDetector(BaseForensicModel):
             hf_token = os.getenv("HUGGINGFACE_API_KEY") or os.getenv("HF_TOKEN")
             token_kwargs = {"token": hf_token} if hf_token and len(hf_token) > 5 else {}
 
-            self.processor = AutoImageProcessor.from_pretrained(self.model_id, **token_kwargs)
-            self.model = AutoModelForImageClassification.from_pretrained(self.model_id, **token_kwargs)
+            try:
+                self.processor = AutoImageProcessor.from_pretrained(self.model_id, local_files_only=True, **token_kwargs)
+                self.model = AutoModelForImageClassification.from_pretrained(self.model_id, local_files_only=True, **token_kwargs)
+            except Exception:
+                self.processor = AutoImageProcessor.from_pretrained(self.model_id, **token_kwargs)
+                self.model = AutoModelForImageClassification.from_pretrained(self.model_id, **token_kwargs)
             self.model.eval()
             self.is_loaded = True
             print(f"[HuggingFaceViTDetector] Successfully loaded {self.name} ({self.model_id})")
@@ -52,14 +56,15 @@ class HuggingFaceViTDetector(BaseForensicModel):
 
             id2label = getattr(self.model.config, "id2label", {0: "REAL", 1: "FAKE"})
             
-            ai_prob = 0.0
+            ai_prob = 50.0
             for idx, label_name in id2label.items():
+                i = int(idx)
                 clean_label = str(label_name).upper()
-                if any(kw in clean_label for kw in ["FAKE", "AI", "SYNTHETIC", "GENERATED"]):
-                    ai_prob = float(probs[idx]) * 100.0
+                if any(kw in clean_label for kw in ["FAKE", "AI", "SYNTHETIC", "GENERATED", "ARTIFICIAL", "DIFFUSION"]):
+                    ai_prob = float(probs[i]) * 100.0
                     break
-                elif any(kw in clean_label for kw in ["REAL", "HUMAN", "NATURAL"]):
-                    ai_prob = (1.0 - float(probs[idx])) * 100.0
+                elif any(kw in clean_label for kw in ["REAL", "HUMAN", "NATURAL", "PHOTO"]):
+                    ai_prob = (1.0 - float(probs[i])) * 100.0
 
             ai_prob = round(float(np.clip(ai_prob, 0.5, 99.5)), 1)
 

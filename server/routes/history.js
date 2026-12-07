@@ -1,4 +1,5 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const Result = require("../models/Result");
 const authMiddleware = require("../middleware/authMiddleware");
 const router = express.Router();
@@ -16,6 +17,9 @@ router.get("/history", authMiddleware, async (req, res) => {
 // Delete history item
 router.delete("/history/:id", authMiddleware, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid history item ID" });
+    }
     // Ensure the item belongs to the user
     const item = await Result.findOne({ _id: req.params.id, userId: req.user.userId });
     if (!item) return res.status(404).json({ message: "Item not found" });

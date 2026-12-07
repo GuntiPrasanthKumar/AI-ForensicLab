@@ -3,8 +3,8 @@ import axios from "axios";
 import { ImageIcon, AlertCircle, RefreshCw } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import ResultDisplay from "../components/ResultDisplay";
-
-const API_BASE = `${import.meta.env.VITE_API_URL}/api`;
+import { API_BASE } from "../config/api";
+import { validateUploadFile } from "../utils/fileValidation";
 
 const ImageLab = () => {
   const [file, setFile] = useState(null);
@@ -23,16 +23,26 @@ const ImageLab = () => {
     };
   }, []);
 
-  const handleFileChange = (e) => {
-    const selectedFile = e.target.files?.[0];
-    if (selectedFile && selectedFile.type.startsWith("image/")) {
-      setFile(selectedFile);
-      const reader = new FileReader();
-      reader.onloadend = () => setPreview(reader.result);
-      reader.readAsDataURL(selectedFile);
-      setResult(null);
-      setError("");
+  const selectImageFile = (selectedFile) => {
+    if (!selectedFile) return;
+    const validation = validateUploadFile(selectedFile, {
+      maxSizeMB: 50,
+      allowedTypes: ["image/", ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff"]
+    });
+    if (!validation.valid) {
+      setError(validation.error);
+      return;
     }
+    setFile(selectedFile);
+    const reader = new FileReader();
+    reader.onloadend = () => setPreview(reader.result);
+    reader.readAsDataURL(selectedFile);
+    setResult(null);
+    setError("");
+  };
+
+  const handleFileChange = (e) => {
+    selectImageFile(e.target.files?.[0]);
   };
 
   const handleAnalyze = async () => {
@@ -80,15 +90,7 @@ const ImageLab = () => {
   const handleDrop = (e) => {
     e.preventDefault();
     if (loading) return;
-    const droppedFile = e.dataTransfer?.files?.[0];
-    if (droppedFile && droppedFile.type.startsWith("image/")) {
-      setFile(droppedFile);
-      const reader = new FileReader();
-      reader.onloadend = () => setPreview(reader.result);
-      reader.readAsDataURL(droppedFile);
-      setResult(null);
-      setError("");
-    }
+    selectImageFile(e.dataTransfer?.files?.[0]);
   };
 
   const handleDragOver = (e) => {

@@ -53,6 +53,8 @@ def analyze_digital_artifacts(pil_img: Image.Image, np_img: np.ndarray) -> Dict[
         artifacts.append("FFT Spectrum: High-frequency periodic grid spikes detected (GAN/Diffusion lattice)")
     elif fft_high_ratio > 0.22:
         artifacts.append("FFT Spectrum: Elevated high-frequency spectral energy distribution")
+    elif fft_high_ratio < 0.09:
+        artifacts.append("FFT Spectrum: Depleted high-frequency optical sensor grain (overly smooth spectrum)")
     else:
         artifacts.append("FFT Spectrum: Natural optical frequency falloff spectrum")
 
@@ -147,15 +149,15 @@ def _compute_fft_artifacts(np_img: np.ndarray) -> Tuple[float, int, float]:
         spikes = int(np.sum(high_log_mag > threshold))
 
         # FFT Score calculation
-        fft_score = 20.0
+        fft_score = 25.0
         if spikes > 15:
             fft_score = 88.0
         elif spikes > 8:
             fft_score = 65.0
         elif fft_high_ratio > 0.25:
             fft_score = 60.0
-        elif fft_high_ratio < 0.10:
-            fft_score = 15.0
+        elif fft_high_ratio < 0.09:
+            fft_score = 64.0
 
         return fft_high_ratio, spikes, fft_score
 

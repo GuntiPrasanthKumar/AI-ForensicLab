@@ -1,2 +1,2 @@
-// Video Forensic Module (Future Expansion)
-export const VideoModuleStatus = "Future Ready";
+export { default as VideoLab } from '../../pages/VideoLab';
+export const VideoModuleStatus = "Active";

@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Optional
 
 from benchmark.reports.report_generator import ReportGenerator
 from benchmark.scripts.generate_report import process_report_generation
@@ -26,7 +27,7 @@ class TestReportGenerator(unittest.TestCase):
         imbalanced: bool = False,
         missing_auc: bool = False,
         failed_cnt: int = 0,
-        models_list: list = None
+        models_list: Optional[list] = None
     ) -> tuple[Path, Path, Path]:
         run_file = self.results_dir / "latest_run.json"
         metrics_file = self.results_dir / "latest_metrics.json"

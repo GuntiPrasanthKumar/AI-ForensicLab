@@ -53,9 +53,9 @@ def parse_args():
 
 
 def process_evaluation_analysis(
-    input_metrics_path: str | Path = None,
-    raw_run_path: str | Path = None,
-    output_dir: str | Path = None,
+    input_metrics_path: Optional[str | Path] = None,
+    raw_run_path: Optional[str | Path] = None,
+    output_dir: Optional[str | Path] = None,
     min_source_samples: int = 3
 ) -> Dict[str, Any]:
     root = Path(__file__).resolve().parent.parent.parent

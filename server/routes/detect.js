@@ -6,6 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const FormData = require("form-data");
+const env = require("../config/env");
 
 const router = express.Router();
 const authMiddleware = require("../middleware/authMiddleware");
@@ -99,15 +100,11 @@ function analyzeImageLocallyInNode(filePath, filename) {
  * Re-creates FormData stream dynamically per attempt to prevent stream drain.
  */
 async function callAiService(endpoint, fileInfo = null, jsonPayload = null, timeoutMs = 60000) {
-  const defaultAiUrl = process.env.NODE_ENV === "production" 
-    ? "https://ai-forensiclab-2.onrender.com" 
-    : "http://localhost:8000";
-
-  const primaryUrl = (process.env.AI_SERVICE_URL || defaultAiUrl).replace(/\/+$/, "") + "/api";
-  const fallbackUrl = "https://ai-forensiclab-2.onrender.com/api";
+  const primaryUrl = env.AI_SERVICE_URL.replace(/\/+$/, "") + "/api";
+  const fallbackUrl = "https://ai-forensiclab-ai.onrender.com/api";
 
   const urls = [primaryUrl];
-  if (!primaryUrl.includes("onrender.com")) {
+  if (!primaryUrl.includes("onrender.com") && env.NODE_ENV === "production") {
     urls.push(fallbackUrl);
   }
 
@@ -138,8 +135,7 @@ async function callAiService(endpoint, fileInfo = null, jsonPayload = null, time
         return response.data;
       }
       if (response.data && response.data.error) {
-        console.warn(`[Node Gateway] AI Service returned operational warning: ${response.data.message || response.data.error}`);
-        return response.data;
+        throw new Error(response.data.message || response.data.error);
       }
     } catch (err) {
       lastError = err;
@@ -171,7 +167,7 @@ router.post("/detect", authMiddleware, upload.single("file"), async (req, res) =
     if (isImage) endpoint = "detect-image";
     if (isVideo) endpoint = "detect-video";
 
-    const timeoutMs = isVideo ? 120000 : 60000;
+    const timeoutMs = isVideo ? 150000 : 90000;
 
     const fileInfo = {
       path: tempPath,
@@ -216,6 +212,8 @@ router.post("/detect", authMiddleware, upload.single("file"), async (req, res) =
 
     const responsePayload = {
       ...(saved ? saved.toObject() : aiData),
+      risk_level: aiData.risk_level,
+      heatmap_base64: aiData.heatmap_base64,
       provider_used: aiData.provider_used || "AI Forensic Engine",
       is_cached: Boolean(aiData.is_cached),
       engine_status: aiData.engine_status || "Active Engine"
@@ -226,21 +224,14 @@ router.post("/detect", authMiddleware, upload.single("file"), async (req, res) =
   } catch (err) {
     console.error("[Node Gateway] Detection Error:", err.message);
 
-    const fallbackData = tempPath && fs.existsSync(tempPath)
-      ? analyzeImageLocallyInNode(tempPath, req.file?.originalname || "Uploaded File")
-      : {
-          aiProbability: 50.0,
-          humanProbability: 50.0,
-          morphProbability: 0,
-          confidence: "Low (Fallback)",
-          explanation: "Forensic service temporarily engaged backup engine.",
-          detectedArtifacts: ["System resilience active"],
-          provider_used: "Node Local Forensic Engine",
-          engine_status: "Backup Engine Active",
-          is_cached: false
-        };
+    const isImageFile = req.file?.mimetype?.startsWith("image/");
+    if (isImageFile && tempPath && fs.existsSync(tempPath)) {
+      return res.json(analyzeImageLocallyInNode(tempPath, req.file?.originalname || "Uploaded File"));
+    }
 
-    res.json(fallbackData);
+    return res.status(503).json({
+      message: "AI Forensic Engine is currently unavailable for this file type. Please ensure the AI microservice is running and try again.",
+    });
   } finally {
     if (tempPath && fs.existsSync(tempPath)) {
       try { fs.unlinkSync(tempPath); } catch (_) {}

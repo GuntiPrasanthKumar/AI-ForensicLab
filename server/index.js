@@ -87,6 +87,7 @@ connectDB();
 app.use("/api/auth", require("./routes/auth"));
 app.use("/api", require("./routes/detect"));
 app.use("/api", require("./routes/history"));
+app.use("/api/benchmark", require("./routes/benchmark"));
 
 // Ensure CORS headers on error responses too & log complete stack traces
 app.use((err, req, res, next) => {

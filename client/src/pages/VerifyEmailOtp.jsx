@@ -1,10 +1,9 @@
 import { useState, useContext, useEffect, useRef } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import axios from "axios";
-import { AuthContext } from "../context/AuthContext";
+import { AuthContext } from "../context/authContextInstance";
 import { ShieldCheck, ArrowLeft, RefreshCw, Mail } from "lucide-react";
-
-const API_BASE = `${import.meta.env.VITE_API_URL}/api`;
+import { API_BASE } from "../config/api";
 
 const VerifyEmailOtp = () => {
   const location = useLocation();
@@ -79,7 +78,11 @@ const VerifyEmailOtp = () => {
         { withCredentials: true }
       );
       if (res.data?.token) {
-        try { localStorage.setItem("auth_token", res.data.token); } catch (_) {}
+        try {
+          localStorage.setItem("auth_token", res.data.token);
+        } catch (storageErr) {
+          console.warn("Unable to store auth token:", storageErr);
+        }
       }
       await fetchUser();
       navigate("/app");

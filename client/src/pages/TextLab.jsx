@@ -4,8 +4,7 @@ import { FileText, AlertCircle, RefreshCw } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import ResultDisplay from "../components/ResultDisplay";
 import TextInput from "../components/TextInput";
-
-const API_BASE = `${import.meta.env.VITE_API_URL}/api`;
+import { API_BASE } from "../config/api";
 
 const TextLab = () => {
   const [text, setText] = useState("");

@@ -17,6 +17,7 @@ from services.scorer import compute_ai_score
 from services.explanation import generate_forensic_explanation
 from services.image_analyzer import analyze_image_authenticity
 from services.video_analyzer import analyze_video_authenticity
+from routes.benchmark_routes import router as benchmark_router
 
 app = FastAPI(title="AI Forensic Lab API", version="2.0.0")
 
@@ -27,6 +28,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(benchmark_router)
 
 class TextPayload(BaseModel):
     text: str
@@ -57,23 +60,35 @@ def process_text_analysis(text: str):
         return cached_res
 
     # 2. Compute Linguistic Features
-    try: p = calculate_perplexity(text_sample)
-    except: p = 50.0
+    try:
+        p = calculate_perplexity(text_sample)
+    except Exception:
+        p = 50.0
 
-    try: b = burstiness(text_sample)
-    except: b = 50.0
+    try:
+        b = burstiness(text_sample)
+    except Exception:
+        b = 50.0
 
-    try: l = lexical_diversity(text_sample)
-    except: l = 0.5
+    try:
+        l = lexical_diversity(text_sample)
+    except Exception:
+        l = 0.5
 
-    try: r = repetition_score(text_sample)
-    except: r = 0.1
+    try:
+        r = repetition_score(text_sample)
+    except Exception:
+        r = 0.1
 
-    try: e = shannon_entropy(text_sample)
-    except: e = 4.0
+    try:
+        e = shannon_entropy(text_sample)
+    except Exception:
+        e = 4.0
 
-    try: sv = sentence_length_variation_ratio(text_sample)
-    except: sv = 0.5
+    try:
+        sv = sentence_length_variation_ratio(text_sample)
+    except Exception:
+        sv = 0.5
 
     # 3. Multi-Provider AI Judge
     try:

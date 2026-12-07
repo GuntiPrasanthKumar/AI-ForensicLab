@@ -2,45 +2,47 @@ import { useState, useEffect } from "react";
 import axios from "axios";
 import { Upload, FileText, Video, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
 import HistoryTable from "../components/HistoryTable";
-
-const API_BASE = `${import.meta.env.VITE_API_URL}/api`;
+import { API_BASE } from "../config/api";
 
 const Dashboard = () => {
   const [history, setHistory] = useState([]);
   const [serverStatus, setServerStatus] = useState("checking");
 
-  const fetchHistory = async () => {
-    try {
-      const res = await axios.get(`${API_BASE}/history`);
-      if (Array.isArray(res.data)) {
-        setHistory(res.data);
-      } else {
-        setHistory([]);
-        console.error("API did not return an array:", res.data);
-      }
-      setServerStatus("online");
-    } catch (err) {
-      if (err.response?.status === 401) {
-        // Handled globally or token expired
-      } else {
-        setServerStatus("offline");
-      }
-    }
-  };
-
   useEffect(() => {
-    fetchHistory();
-    const interval = setInterval(fetchHistory, 10000);
-    return () => clearInterval(interval);
+    let active = true;
+    const loadHistory = async () => {
+      try {
+        const res = await axios.get(`${API_BASE}/history`);
+        if (!active) return;
+        if (Array.isArray(res.data)) {
+          setHistory(res.data);
+        } else {
+          setHistory([]);
+          console.error("API did not return an array:", res.data);
+        }
+        setServerStatus("online");
+      } catch (err) {
+        if (!active) return;
+        if (err.response?.status !== 401) {
+          setServerStatus("offline");
+        }
+      }
+    };
+
+    loadHistory();
+    const interval = setInterval(loadHistory, 10000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
   }, []);
 
   const deleteHistoryItem = async (id) => {
     try {
       await axios.delete(`${API_BASE}/history/${id}`);
-      setHistory(history.filter(item => item._id !== id));
-    } catch (err) {
+      setHistory((prev) => prev.filter((item) => item._id !== id));
+    } catch (_err) {
       console.error("Delete failed");
     }
   };

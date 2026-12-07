@@ -3,11 +3,17 @@ from typing import Dict, Any, List
 from PIL import Image
 from PIL.ExifTags import TAGS, GPSTAGS
 
-# Known AI Generation Software Signatures in Metadata
+# Known AI Generation Software & IPTC/C2PA Algorithmic Signatures in Metadata
 AI_SOFTWARE_SIGNATURES = [
     "STABLE DIFFUSION", "MIDJOURNEY", "DALL-E", "DALLE", "COMFYUI",
-    "AUTOMATIC1111", "FOOCUS", "NOVELAI", "FLUX", "NIJIJOURNEY",
-    "RUNWAY", "LEONARDO.AI", "BING IMAGE CREATOR", "ADOBE FIREFLY"
+    "AUTOMATIC1111", "FOOOCUS", "NOVELAI", "FLUX", "NIJIJOURNEY",
+    "RUNWAY", "LEONARDO.AI", "BING IMAGE CREATOR", "ADOBE FIREFLY",
+    "OPENAI", "CHATGPT", "GPT-4O", "GPT-IMAGE", "SORA", "IMAGEN",
+    "GOOGLE AI", "SYNTHID", "TRAINEDALGORITHMICMEDIA",
+    "COMPOSITEWITHTRAINEDALGORITHMICMEDIA", "MADE WITH AI",
+    "GROK", "RECRAFT", "KREA", "KLING", "PIKA", "LUMA",
+    "HAILUO", "IDEOGRAM", "PLAYGROUND", "CIVITAI", "DREAMSTUDIO",
+    "DIFFUSERS", "SDXL"
 ]
 
 EDITING_SOFTWARE_SIGNATURES = [
@@ -35,11 +41,19 @@ def analyze_metadata(pil_img: Image.Image, raw_bytes: bytes) -> Dict[str, Any]:
     has_editing_signature = False
     ai_signature_name = None
 
-    # 1. Parse EXIF Metadata
+    # 1. Parse EXIF Metadata (Top-level IFD0 + Exif SubIFD 0x8769)
     try:
         exif_data = pil_img.getexif()
         if exif_data:
-            for tag_id, value in exif_data.items():
+            all_exif_items = list(exif_data.items())
+            try:
+                sub_ifd = exif_data.get_ifd(0x8769)
+                if sub_ifd:
+                    all_exif_items.extend(sub_ifd.items())
+            except Exception:
+                pass
+
+            for tag_id, value in all_exif_items:
                 tag_name = TAGS.get(tag_id, str(tag_id))
                 val_str = str(value).strip()
 
@@ -49,9 +63,11 @@ def analyze_metadata(pil_img: Image.Image, raw_bytes: bytes) -> Dict[str, Any]:
                 elif tag_name == "Model" and val_str:
                     has_camera_model = True
                     metadata_summary["camera_model"] = val_str
-                elif tag_name in ("DateTimeOriginal", "DateTime", "CreateDate") and val_str:
+                elif tag_name in ("DateTimeOriginal", "DateTime", "DateTimeDigitized", "CreateDate") and val_str:
                     has_date_time = True
                     metadata_summary["creation_date"] = val_str
+                elif tag_name in ("ExposureTime", "FNumber", "ISOSpeedRatings", "FocalLength") and val_str:
+                    metadata_summary["camera_optics"] = True
                 elif tag_name == "Software" and val_str:
                     metadata_summary["software"] = val_str
                     val_upper = val_str.upper()
@@ -99,11 +115,12 @@ def analyze_metadata(pil_img: Image.Image, raw_bytes: bytes) -> Dict[str, Any]:
     except Exception as e:
         print(f"[Metadata Engine] PNG Chunk parsing warning: {e}")
 
-    # 3. Direct Byte Buffer Inspection for C2PA / XMP / Software String Signatures
-    raw_str = raw_bytes[:16384].decode("latin1", errors="ignore")
+    # 3. Direct Byte Buffer Inspection for C2PA / XMP / IPTC / Software String Signatures
+    raw_str = raw_bytes[:262144].decode("latin1", errors="ignore")
     if not has_ai_signature:
+        raw_upper = raw_str.upper()
         for sig in AI_SOFTWARE_SIGNATURES:
-            if sig in raw_str.upper():
+            if sig in raw_upper:
                 has_ai_signature = True
                 ai_signature_name = sig
                 break
